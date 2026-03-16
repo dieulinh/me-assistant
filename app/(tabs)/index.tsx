@@ -1,9 +1,13 @@
 import { Audio } from 'expo-av';
 import { useEffect, useRef, useState } from 'react';
-import { Alert, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { Alert, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
+
+// Replace this with your actual transcription API endpoint
+// const TRANSCRIPTION_API_URL = 'https://your-api-server.com/transcribe';
+const TRANSCRIPTION_API_URL = 'http://localhost:8000/api/transcribe/';
 
 type RecordingMode = 'ambient' | 'voice' | null;
 type PlayingMode = 'ambient' | 'voice' | null;
@@ -13,6 +17,9 @@ export default function HomeScreen() {
   const [ambientUri, setAmbientUri] = useState<string | null>(null);
   const [voiceUri, setVoiceUri] = useState<string | null>(null);
   const [playingMode, setPlayingMode] = useState<PlayingMode>(null);
+  const [ambientTranscript, setAmbientTranscript] = useState<string | null>(null);
+  const [voiceTranscript, setVoiceTranscript] = useState<string | null>(null);
+  const [transcribingMode, setTranscribingMode] = useState<'ambient' | 'voice' | null>(null);
   const recordingRef = useRef<Audio.Recording | null>(null);
   const soundRef = useRef<Audio.Sound | null>(null);
 
@@ -111,8 +118,50 @@ export default function HomeScreen() {
     });
   }
 
+  async function transcribeAudio(mode: 'ambient' | 'voice') {
+    const uri = mode === 'ambient' ? ambientUri : voiceUri;
+    if (!uri) return;
+
+    if (TRANSCRIPTION_API_URL.includes('your-api-server')) {
+      Alert.alert('API not configured', 'Please set TRANSCRIPTION_API_URL in index.tsx to your server address.');
+      return;
+    }
+
+    setTranscribingMode(mode);
+    try {
+      const formData = new FormData();
+      formData.append('audio', { uri, type: 'audio/m4a', name: 'recording.m4a' } as any);
+
+      const response = await fetch(TRANSCRIPTION_API_URL, {
+        method: 'POST',
+        body: formData,
+      });
+
+      if (!response.ok) {
+        throw new Error(`Server responded with ${response.status}`);
+      }
+
+      const data = await response.json();
+      const text = data.text ?? data.transcript ?? data.result ?? JSON.stringify(data);
+
+      if (mode === 'ambient') {
+        setAmbientTranscript(text);
+      } else {
+        setVoiceTranscript(text);
+      }
+    } catch (err: any) {
+      Alert.alert('Transcription failed', err.message);
+    } finally {
+      setTranscribingMode(null);
+    }
+  }
+
   return (
     <ThemedView style={styles.container}>
+      <ScrollView
+        style={styles.scroll}
+        contentContainerStyle={styles.scrollContent}
+        showsVerticalScrollIndicator={false}>
       <ThemedText type="title" style={styles.title}>
         Recorder
       </ThemedText>
@@ -149,6 +198,23 @@ export default function HomeScreen() {
                 {playingMode === 'ambient' ? '⏹ Stop Playback' : '▶️ Play Ambient'}
               </ThemedText>
             </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.button, styles.buttonTranscribe, transcribingMode !== null && styles.buttonDisabled]}
+              onPress={() => transcribeAudio('ambient')}
+              disabled={transcribingMode !== null}
+              activeOpacity={0.8}>
+              <ThemedText style={styles.buttonText}>
+                {transcribingMode === 'ambient' ? '⏳ Transcribing…' : '📝 Transcribe'}
+              </ThemedText>
+            </TouchableOpacity>
+            {ambientTranscript !== null && (
+              <View style={styles.transcriptContainer}>
+                <ThemedText style={styles.transcriptLabel}>Transcript</ThemedText>
+                <ScrollView style={styles.transcriptScroll} nestedScrollEnabled>
+                  <ThemedText style={styles.transcriptText}>{ambientTranscript}</ThemedText>
+                </ScrollView>
+              </View>
+            )}
           </>
         )}
       </View>
@@ -185,6 +251,23 @@ export default function HomeScreen() {
                 {playingMode === 'voice' ? '⏹ Stop Playback' : '▶️ Play Voice'}
               </ThemedText>
             </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.button, styles.buttonTranscribe, transcribingMode !== null && styles.buttonDisabled]}
+              onPress={() => transcribeAudio('voice')}
+              disabled={transcribingMode !== null}
+              activeOpacity={0.8}>
+              <ThemedText style={styles.buttonText}>
+                {transcribingMode === 'voice' ? '⏳ Transcribing…' : '📝 Transcribe'}
+              </ThemedText>
+            </TouchableOpacity>
+            {voiceTranscript !== null && (
+              <View style={styles.transcriptContainer}>
+                <ThemedText style={styles.transcriptLabel}>Transcript</ThemedText>
+                <ScrollView style={styles.transcriptScroll} nestedScrollEnabled>
+                  <ThemedText style={styles.transcriptText}>{voiceTranscript}</ThemedText>
+                </ScrollView>
+              </View>
+            )}
           </>
         )}
       </View>
@@ -192,6 +275,7 @@ export default function HomeScreen() {
       {activeMode && (
         <ThemedText style={styles.recordingIndicator}>● Recording in progress…</ThemedText>
       )}
+      </ScrollView>
     </ThemedView>
   );
 }
@@ -199,10 +283,15 @@ export default function HomeScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
+  },
+  scroll: {
+    flex: 1,
+  },
+  scrollContent: {
     alignItems: 'center',
-    justifyContent: 'center',
     padding: 24,
     gap: 24,
+    paddingBottom: 48,
   },
   title: {
     marginBottom: 8,
@@ -253,5 +342,30 @@ const styles = StyleSheet.create({
   },
   buttonPlaying: {
     backgroundColor: '#D97706',
+  },
+  buttonTranscribe: {
+    backgroundColor: '#7C3AED',
+  },
+  transcriptContainer: {
+    marginTop: 4,
+    gap: 6,
+  },
+  transcriptLabel: {
+    fontSize: 12,
+    fontWeight: '600',
+    opacity: 0.6,
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+  },
+  transcriptScroll: {
+    maxHeight: 140,
+    borderWidth: 1,
+    borderColor: 'rgba(128,128,128,0.3)',
+    borderRadius: 8,
+    padding: 10,
+  },
+  transcriptText: {
+    fontSize: 14,
+    lineHeight: 22,
   },
 });
