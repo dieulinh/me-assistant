@@ -1,13 +1,17 @@
 import { Audio } from 'expo-av';
 import { useEffect, useRef, useState } from 'react';
-import { Alert, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { Alert, ScrollView, StyleSheet, TextInput, TouchableOpacity, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 
 // Replace this with your actual transcription API endpoint
 // const TRANSCRIPTION_API_URL = 'https://your-api-server.com/transcribe';
-const TRANSCRIPTION_API_URL = 'http://localhost:8000/api/transcribe/';
+const TRANSCRIPTION_API_URL = process.env.EXPO_PUBLIC_API_URL || 'https://linhnguyen.dev/api_transcribe/';
+const API_KEY = process.env.EXPO_PUBLIC_API_KEY ?? '';
+
+// Replace with your paragraph API endpoint
+const PARAGRAPH_API_URL = 'http://localhost:8000/api/paragraph_generate/';
 
 type RecordingMode = 'ambient' | 'voice' | null;
 type PlayingMode = 'ambient' | 'voice' | null;
@@ -20,6 +24,8 @@ export default function HomeScreen() {
   const [ambientTranscript, setAmbientTranscript] = useState<string | null>(null);
   const [voiceTranscript, setVoiceTranscript] = useState<string | null>(null);
   const [transcribingMode, setTranscribingMode] = useState<'ambient' | 'voice' | null>(null);
+  const [paragraphText, setParagraphText] = useState('');
+  const [loadingParagraph, setLoadingParagraph] = useState(false);
   const recordingRef = useRef<Audio.Recording | null>(null);
   const soundRef = useRef<Audio.Sound | null>(null);
 
@@ -118,6 +124,29 @@ export default function HomeScreen() {
     });
   }
 
+  async function loadParagraph() {
+    if (!paragraphText.trim()) {
+      Alert.alert('Empty prompt', 'Please enter a prompt before sending.');
+      return;
+    }
+    setLoadingParagraph(true);
+    try {
+      const response = await fetch(PARAGRAPH_API_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Api-Key': API_KEY },
+        body: JSON.stringify({ prompt: paragraphText }),
+      });
+      if (!response.ok) throw new Error(`Server responded with ${response.status}`);
+      const data = await response.json();
+      const text = data.result ?? data.text ?? data.paragraph ?? data.content ?? JSON.stringify(data);
+      setParagraphText(text);
+    } catch (err: any) {
+      Alert.alert('Failed to load text', err.message);
+    } finally {
+      setLoadingParagraph(false);
+    }
+  }
+
   async function transcribeAudio(mode: 'ambient' | 'voice') {
     const uri = mode === 'ambient' ? ambientUri : voiceUri;
     if (!uri) return;
@@ -134,6 +163,7 @@ export default function HomeScreen() {
 
       const response = await fetch(TRANSCRIPTION_API_URL, {
         method: 'POST',
+        headers: { 'X-Api-Key': API_KEY },
         body: formData,
       });
 
@@ -165,6 +195,28 @@ export default function HomeScreen() {
       <ThemedText type="title" style={styles.title}>
         Recorder
       </ThemedText>
+
+      {/* Text Input Card */}
+      <View style={styles.card}>
+        <ThemedText type="subtitle">Text</ThemedText>
+        <TextInput
+          style={styles.paragraphInput}
+          value={paragraphText}
+          onChangeText={setParagraphText}
+          multiline
+          textAlignVertical="top"
+          placeholder="Type or load text from API…"
+        />
+        <TouchableOpacity
+          style={[styles.button, styles.buttonIdle, (loadingParagraph || !paragraphText.trim()) && styles.buttonDisabled]}
+          onPress={loadParagraph}
+          disabled={loadingParagraph || !paragraphText.trim()}
+          activeOpacity={0.8}>
+          <ThemedText style={styles.buttonText}>
+            {loadingParagraph ? '⏳ Loading…' : '☁️ Load from API'}
+          </ThemedText>
+        </TouchableOpacity>
+      </View>
 
       {/* Ambient / System Sound Button */}
       <View style={styles.card}>
@@ -210,9 +262,14 @@ export default function HomeScreen() {
             {ambientTranscript !== null && (
               <View style={styles.transcriptContainer}>
                 <ThemedText style={styles.transcriptLabel}>Transcript</ThemedText>
-                <ScrollView style={styles.transcriptScroll} nestedScrollEnabled>
-                  <ThemedText style={styles.transcriptText}>{ambientTranscript}</ThemedText>
-                </ScrollView>
+                <TextInput
+                  style={styles.transcriptInput}
+                  value={ambientTranscript}
+                  onChangeText={setAmbientTranscript}
+                  multiline
+                  textAlignVertical="top"
+                  placeholder="Transcript will appear here…"
+                />
               </View>
             )}
           </>
@@ -263,9 +320,14 @@ export default function HomeScreen() {
             {voiceTranscript !== null && (
               <View style={styles.transcriptContainer}>
                 <ThemedText style={styles.transcriptLabel}>Transcript</ThemedText>
-                <ScrollView style={styles.transcriptScroll} nestedScrollEnabled>
-                  <ThemedText style={styles.transcriptText}>{voiceTranscript}</ThemedText>
-                </ScrollView>
+                <TextInput
+                  style={styles.transcriptInput}
+                  value={voiceTranscript}
+                  onChangeText={setVoiceTranscript}
+                  multiline
+                  textAlignVertical="top"
+                  placeholder="Transcript will appear here…"
+                />
               </View>
             )}
           </>
@@ -357,15 +419,24 @@ const styles = StyleSheet.create({
     textTransform: 'uppercase',
     letterSpacing: 0.5,
   },
-  transcriptScroll: {
-    maxHeight: 140,
+  paragraphInput: {
+    minHeight: 100,
     borderWidth: 1,
     borderColor: 'rgba(128,128,128,0.3)',
     borderRadius: 8,
     padding: 10,
-  },
-  transcriptText: {
     fontSize: 14,
     lineHeight: 22,
+  },
+  transcriptInput: {
+    minHeight: 100,
+    maxHeight: 200,
+    borderWidth: 1,
+    borderColor: 'rgba(128,128,128,0.3)',
+    borderRadius: 8,
+    padding: 10,
+    fontSize: 14,
+    lineHeight: 22,
+    color: '#111',
   },
 });
