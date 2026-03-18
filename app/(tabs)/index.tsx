@@ -11,7 +11,7 @@ const TRANSCRIPTION_API_URL = process.env.EXPO_PUBLIC_API_URL || 'https://linhng
 const API_KEY = process.env.EXPO_PUBLIC_API_KEY ?? '';
 
 // Replace with your paragraph API endpoint
-const PARAGRAPH_API_URL = 'http://localhost:8000/api/paragraph_generate/';
+const PARAGRAPH_API_URL =  process.env.EXPO_PUBLIC_PARAGRAPH_API_URL || 'https://linhnguyen.dev/api/paragraph_generate/';
 
 type RecordingMode = 'ambient' | 'voice' | null;
 type PlayingMode = 'ambient' | 'voice' | null;
